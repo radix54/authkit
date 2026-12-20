@@ -15,13 +15,19 @@ func FromContext(ctx context.Context) (*Claims, bool) {
 }
 
 // RequireRole rejects requests without a valid bearer token carrying role.
-// It answers 401 for a missing or invalid token and 403 for a missing role,
+// A token whose header names any algorithm but EdDSA is refused before the
+// verifier runs (D21). It answers 401 for a missing or invalid token and 403 for a
+// missing role,
 // without saying more, and never logs the token.
 func RequireRole(v Verifier, role string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if !ok || raw == "" {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			if CheckAlgorithm(raw) != nil {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}

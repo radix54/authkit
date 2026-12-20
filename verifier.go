@@ -22,7 +22,10 @@ type Config struct {
 	JWKSURL  string // where to fetch signing keys, over the internal network
 }
 
-// Verifier checks a raw bearer token: signature, iss, aud and exp.
+// Verifier checks a raw bearer token: signature, iss, aud and exp. An
+// implementation must accept only AllowedAlgorithms (go-oidc:
+// Config.SupportedSigningAlgs = AllowedAlgorithms()); go-oidc otherwise falls back
+// to its own default list.
 type Verifier interface {
 	Verify(ctx context.Context, rawToken string) (*Claims, error)
 }

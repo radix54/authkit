@@ -17,9 +17,13 @@ func (f fakeVerifier) Verify(_ context.Context, raw string) (*Claims, error) {
 }
 
 func TestRequireRole(t *testing.T) {
+	participant := token(`{"alg":"EdDSA","kid":"p"}`)
+	evaluator := token(`{"alg":"EdDSA","kid":"e"}`)
+	otherAlg := token(`{"alg":"RS256","kid":"e"}`)
 	v := fakeVerifier{
-		"p": {Subject: "alice", Roles: []string{RoleParticipant}},
-		"e": {Subject: "eve", Roles: []string{RoleEvaluator}},
+		participant: {Subject: "alice", Roles: []string{RoleParticipant}},
+		evaluator:   {Subject: "eve", Roles: []string{RoleEvaluator}},
+		otherAlg:    {Subject: "eve", Roles: []string{RoleEvaluator}},
 	}
 	h := RequireRole(v, RoleEvaluator)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, _ := FromContext(r.Context())
@@ -31,8 +35,10 @@ func TestRequireRole(t *testing.T) {
 	}{
 		{"", http.StatusUnauthorized},
 		{"Bearer nope", http.StatusUnauthorized},
-		{"Bearer p", http.StatusForbidden},
-		{"Bearer e", http.StatusOK},
+		{"Bearer " + participant, http.StatusForbidden},
+		{"Bearer " + evaluator, http.StatusOK},
+		// Refused by the algorithm check even though the verifier would accept it.
+		{"Bearer " + otherAlg, http.StatusUnauthorized},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		if tc.header != "" {

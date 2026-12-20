@@ -5,22 +5,31 @@
 Keycloak OIDC token checks and role middleware for the anon-fb services.
 
 Part of the anonymous feedback system (anon-fb). See the architecture and
-crypto protocol spec for the design; decision numbers (D1-D20) refer to it.
+crypto protocol spec for the design; decision numbers (D1-D21) refer to it.
 
+## Layout
 
-    ## Layout
+| File | Contents |
+| --- | --- |
+| `verifier.go` | `Verifier` interface and its config: expected issuer, audience, internal JWKS URL |
+| `alg.go` | `SigningAlgorithm` (EdDSA), `AllowedAlgorithms`, `CheckAlgorithm` |
+| `middleware.go` | `RequireRole`: bearer token, algorithm check, verification, role check, claims in the context |
+| `roles.go` | Realm roles `participant` and `evaluator` |
 
-    | File | Contents |
-    | --- | --- |
-    | `verifier.go` | `Verifier` interface and its config: expected issuer, audience, internal JWKS URL |
-    | `middleware.go` | `RequireRole`: bearer token, verification, role check, claims in the context |
-    | `roles.go` | Realm roles `participant` and `evaluator` |
+## Token signatures (D21)
 
-    The JWKS-backed verifier (github.com/coreos/go-oidc/v3) is added when it is
-    written. The services fetch keys from Keycloak over the internal network
-    (`http://keycloak:8080/...`) but expect the public issuer
-    (`https://auth.localhost/realms/apocm`) in each token.
+Keycloak signs tokens with EdDSA over Ed25519, and authkit accepts nothing else:
 
+- `RequireRole` calls `CheckAlgorithm` first. A token whose header names any other
+  algorithm, `none` included, gets 401 before any key lookup.
+- The JWKS-backed verifier (github.com/coreos/go-oidc/v3), added when it is written,
+  must set `SupportedSigningAlgs` to `AllowedAlgorithms()`. go-oidc otherwise falls
+  back to its own default algorithm list.
+- Moving to ML-DSA later means changing `AllowedAlgorithms` and the realm only.
+
+The services fetch keys from Keycloak over the internal network
+(`http://keycloak:8080/...`) but expect the public issuer
+(`https://auth.localhost/realms/apocm`) in each token.
 
 ## Development
 
