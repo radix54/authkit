@@ -5,13 +5,13 @@
 Keycloak OIDC token checks and role middleware for the anon-fb services.
 
 Part of the anonymous feedback system (anon-fb). See the architecture and
-crypto protocol spec for the design; decision numbers (D1-D21) refer to it.
+crypto protocol spec for the design; decision numbers (D1-D27) refer to it.
 
 ## Layout
 
 | File | Contents |
 | --- | --- |
-| `verifier.go` | `Verifier` interface and its config: expected issuer, audience, internal JWKS URL |
+| `verifier.go` | `Verifier` interface, its config (expected issuer, audience, internal JWKS URL) and `NewVerifier`, backed by go-oidc |
 | `alg.go` | `SigningAlgorithm` (EdDSA), `AllowedAlgorithms`, `CheckAlgorithm` |
 | `middleware.go` | `RequireRole`: bearer token, algorithm check, verification, role check, claims in the context |
 | `roles.go` | Realm roles `participant` and `evaluator` |
@@ -22,9 +22,13 @@ Keycloak signs tokens with EdDSA over Ed25519, and authkit accepts nothing else:
 
 - `RequireRole` calls `CheckAlgorithm` first. A token whose header names any other
   algorithm, `none` included, gets 401 before any key lookup.
-- The JWKS-backed verifier (github.com/coreos/go-oidc/v3), added when it is written,
-  must set `SupportedSigningAlgs` to `AllowedAlgorithms()`. go-oidc otherwise falls
-  back to its own default algorithm list.
+- `NewVerifier` (github.com/coreos/go-oidc/v3) runs `CheckAlgorithm` again and sets
+  `SupportedSigningAlgs` to `AllowedAlgorithms()`, so go-oidc refuses every other
+  algorithm on its own too. It then checks iss, aud and exp, and reads the subject
+  and the realm roles. Every failure is `ErrUnauthenticated`, without the reason.
+- `CheckAlgorithm` matches header member names exactly and refuses repeated ones, as
+  go-jose (the JOSE parser behind go-oidc) does, so the two never read different
+  algorithms from one header. A fuzz test compares them.
 - Moving to ML-DSA later means changing `AllowedAlgorithms` and the realm only.
 
 The services fetch keys from Keycloak over the internal network
